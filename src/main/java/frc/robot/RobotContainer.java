@@ -27,6 +27,7 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.RobotModeTriggers;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine.Direction;
+import frc.robot.commands.AlignToTag;
 import frc.robot.commands.BlockShoot;
 import frc.robot.commands.Eject;
 import frc.robot.commands.IndexEject;
@@ -110,6 +111,9 @@ public class RobotContainer {
 
         // Reset the field-centric heading on left bumper press.
         driveController.leftBumper().onTrue(drivetrain.runOnce(drivetrain::seedFieldCentric));
+
+        // aligntotag stuff DO WHILETRUE
+        driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));
 
         drivetrain.registerTelemetry(logger::telemeterize);
         // Operator Controls
