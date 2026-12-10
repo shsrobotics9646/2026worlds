@@ -27,7 +27,6 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.RobotModeTriggers;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine.Direction;
-import frc.robot.commands.ApproachTag30Command;
 import frc.robot.commands.BlockShoot;
 import frc.robot.commands.Eject;
 import frc.robot.commands.IndexEject;
@@ -56,7 +55,7 @@ public class RobotContainer {
     private final CommandXboxController operatorController = new CommandXboxController(OPERATOR_CONTROLLER_PORT);
 
     public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
-    // private final VisionSubsystem visionSubsystem = new VisionSubsystem(drivetrain, "limelight-front");
+    private final VisionSubsystem visionSubsystem = new VisionSubsystem(drivetrain, "limelight-front");
 
     private final SendableChooser<Command> autoChooser;
 
@@ -111,9 +110,6 @@ public class RobotContainer {
 
         // Reset the field-centric heading on left bumper press.
         driveController.leftBumper().onTrue(drivetrain.runOnce(drivetrain::seedFieldCentric));
-
-        // driveController.rightBumper().whileTrue(
-        // new ApproachTag30Command(drivetrain, visionSubsystem));
 
         drivetrain.registerTelemetry(logger::telemeterize);
         // Operator Controls

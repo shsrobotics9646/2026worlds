@@ -27,13 +27,13 @@ public class VisionSubsystem extends SubsystemBase {
     @Override
     public void periodic() {
         LimelightHelpers.PoseEstimate est = LimelightHelpers.getBotPoseEstimate_wpiBlue(limelightName);
-        // if (est != null && est.tagCount > 0) {
-        //     System.out.println("X,Y,Heading=" + est.pose.getX() + "," + est.pose.getY() + "," + est.pose.getRotation().getDegrees());
-        // }
-        // if (LimelightHelpers.getTV(limelightName)) {
-        //     lastTimeTargetSeen = timer.get();
-        // }
-        // SmartDashboard.putNumber(this.sdKey, lastTimeTargetSeen);
+        if (est != null && est.tagCount > 0) {
+            System.out.println("X,Y,Heading=" + est.pose.getX() + "," + est.pose.getY() + "," + est.pose.getRotation().getDegrees());
+        }
+        if (LimelightHelpers.getTV(limelightName)) {
+            lastTimeTargetSeen = timer.get();
+        }
+        SmartDashboard.putNumber(this.sdKey, lastTimeTargetSeen);
 
         seesTag30 = false;
         tag30DistanceMeters = -1.0;
