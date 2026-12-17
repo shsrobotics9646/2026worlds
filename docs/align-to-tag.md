@@ -6,6 +6,18 @@ Hold the right [bumper](https://docs.wpilib.org/en/stable/docs/software/commandb
 
 The code is the [command](https://docs.wpilib.org/en/stable/docs/software/commandbased/what-is-command-based.html) `AlignToTag.java`. The camera is a [Limelight](https://docs.limelightvision.io/docs/docs-limelight/getting-started/summary) named `limelight-front`. This note matches branch `limelight-madan-poc`.
 
+## Files to open
+
+Check out branch `limelight-madan-poc`. These are the files this work changed. Read them in this order.
+
+1. [AlignToTag.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/commands/AlignToTag.java). This is the new command. Start at `execute()`. That method runs about 50 times a second while the bumper is held. The distance line is `double metersInFront = -pose.getZ();`. The three speed lines are near the bottom of `execute()`, and `setControl` sends them to the wheels.
+2. [RobotContainer.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/RobotContainer.java). This file connects the Xbox controller to commands. Find `driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));`. `whileTrue` means "run while the bumper is held, stop when it is released." The same file creates the camera object: `new VisionSubsystem(drivetrain, "limelight-front")`. The joystick drive in this file is field-centric. The align command uses its own robot-centric speeds inside `AlignToTag`.
+3. [VisionSubsystem.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/subsystems/VisionSubsystem.java). This is the camera subsystem. The constructor takes the Limelight name. The old pose print in `periodic()` is commented out, so it does not flood the console. `AlignToTag` does not call this subsystem. It reads the camera through `LimelightHelpers` itself.
+
+An older command, `AlignToAprilTag.java`, was removed on this branch. The right bumper used to start that command. It now starts `AlignToTag`. If you cannot find `AlignToAprilTag`, that is expected.
+
+PathPlanner is already configured in [CommandSwerveDrivetrain.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/subsystems/CommandSwerveDrivetrain.java), in `configureAutoBuilder()`. This branch did not change that file. The PathPlanner section at the bottom is a plan for later, not code that is already in the align command.
+
 ## The goal
 
 Park the robot in front of tag 30:
@@ -61,15 +73,53 @@ The first version used that negative number as the distance. The goal is `+1.52`
 
 The goal in the code was never 5 meters. The sign was backward, so the robot drove away from 5 feet instead of toward it.
 
-The fix on this branch flips the sign. The minus in front of `pose.getZ()` turns a negative reading into a positive distance:
+The fix on this branch flips the sign. The minus in front of `pose.getZ()` turns a negative reading into a positive distance. Open `AlignToTag.java` and find `execute()`. This line is already in the file:
 
 ```java
 double metersInFront = -pose.getZ();
 ```
 
-Now `-1.05` counts as `+1.05` meters, about 3.4 feet. From there the robot only backs up to 5 feet.
+The old line, which we do not want, was `double metersInFront = pose.getZ();` with no minus. Now `-1.05` counts as `+1.05` meters, about 3.4 feet. From there the robot only backs up to 5 feet.
 
-We also saw a wiggle at the center line. The sideways speed was still `0.8 * sideError` when we were an inch off center, so the robot slid past the middle and came back. Making the tolerance wider does not stop that wiggle. It only lets the command quit while we are still off center. One change to try later: if we are already within 4 inches of center, set the sideways speed to 0. The "close enough" check for left and right has to be at least 4 inches too. If we stop sliding at 4 inches but still require 2 inches to finish, the command never ends.
+We also saw a wiggle at the center line. The sideways speed was still `0.8 * sideError` when we were an inch off center, so the robot slid past the middle and came back. Making the tolerance wider does not stop that wiggle. It only lets the command quit while we are still off center.
+
+## Code we might change next
+
+The rest of the code blocks in this lesson are a plan. They are not in the robot yet. Only the minus sign above is already in `AlignToTag.java`. Read them in class. Do not paste them in until we test the sign fix on the real robot.
+
+### Stop sliding when we are close enough
+
+Inside 4 inches of center, we want the sideways speed to be 0. Forward and turn keep going. Four inches is about 0.10 meters. `Units.inchesToMeters(4.0)` does that conversion so we do not have to remember 0.102.
+
+In `AlignToTag.java`, find this line near the top:
+
+```java
+private static final double SIDE_TOLERANCE_METERS = 0.05;
+```
+
+Change it to the same 4 inches. If we stop sliding at 4 inches but still require 2 inches (`0.05`) to finish, the command never ends.
+
+```java
+private static final double SIDE_TOLERANCE_METERS = Units.inchesToMeters(4.0);
+```
+
+Then find the sideways speed line inside `execute()`:
+
+```java
+double strafeSpeed = MathUtil.clamp(STRAFE_KP * sideError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+```
+
+Replace that one line with an `if`. `Math.abs` throws away the minus sign, so both "4 inches left" and "4 inches right" count as close.
+
+```java
+double strafeSpeed = 0.0;
+if (Math.abs(sideError) > Units.inchesToMeters(4.0)) {
+    strafeSpeed = MathUtil.clamp(
+        STRAFE_KP * sideError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+}
+```
+
+Leave the `forwardSpeed` and `turnSpeed` lines alone. The `setControl(...)` call at the bottom of `execute()` stays the same. It already sends `strafeSpeed` to the wheels.
 
 ## Next step: tools that come with WPILib
 
@@ -77,13 +127,96 @@ We do not have to keep writing `speed = K * error` by hand. WPILib already has t
 
 [`ProfiledPIDController`](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/controllers/profiled-pidcontroller.html) is still a P controller. It adds a speed limit and an acceleration limit, so the robot speeds up and slows down gently instead of still moving when the error hits 0. You can still see the error and the K. The camera still has to see tag 30 the whole time, and the minus sign is still ours to get right.
 
-The step after that is to hand WPILib one goal pose instead of three separate errors. The goal pose means "1.52 meters in front of the tag, in the middle, facing the tag." [`HolonomicDriveController`](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/trajectories/holonomic.html) is the WPILib class for a [swerve](https://docs.wpilib.org/en/stable/docs/software/kinematics-and-odometry/swerve-drive-odometry.html) drive. It runs a PID on x, a PID on y, and a profiled PID on heading, then tells the wheels to drive forward, slide sideways, and turn. This is the usual "drive to a pose" example in the WPILib docs. It drives straight at that pose. It will not steer around another robot.
+Today those three speeds are written by hand:
+
+```java
+double forwardSpeed = MathUtil.clamp(FORWARD_KP * forwardError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+double strafeSpeed = MathUtil.clamp(STRAFE_KP * sideError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+double turnSpeed = MathUtil.clamp(-TURN_KP * headingError, -MAX_RADIANS_PER_SECOND, MAX_RADIANS_PER_SECOND);
+```
+
+A profiled controller replaces the `K * error` math. You create it once, next to the other fields at the top of the class. The `0.8` is still K. `0.5` is the fastest speed, in meters per second. `1.0` is the fastest change in speed, in meters per second squared. That second number is what makes the start and stop gentle.
+
+```java
+private final ProfiledPIDController distanceController =
+    new ProfiledPIDController(
+        0.8, 0.0, 0.0,
+        new TrapezoidProfile.Constraints(0.5, 1.0));
+```
+
+Inside `execute()`, after `metersInFront` is computed, ask the controller for a speed. `calculate` wants the measurement first and the goal second.
+
+```java
+double forwardSpeed = -distanceController.calculate(metersInFront, GOAL_METERS);
+```
+
+The minus sign here is a different one from `pose.getZ()`. WPILib's answer is positive when the measured distance is smaller than the goal. On our robot, a distance that is too big means "drive forward," which is also positive. The two positives mean opposite things, so this line flips WPILib's answer. Sideways and turn would each get their own controller, with the same kind of sign check on the practice field before anyone trusts it.
+
+The step after that is to hand WPILib one goal [pose](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/geometry/pose.html) instead of three separate errors. The goal pose means "1.52 meters in front of the tag, in the middle, facing the tag." [`HolonomicDriveController`](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/trajectories/holonomic.html) is the WPILib class for a [swerve](https://docs.wpilib.org/en/stable/docs/software/kinematics-and-odometry/swerve-drive-odometry.html) drive. It runs a PID on x, a PID on y, and a profiled PID on heading. The object you create once looks like this. The first two PIDs are left/right and forward. The third is turning, and it is the profiled one.
+
+```java
+private final HolonomicDriveController driveController =
+    new HolonomicDriveController(
+        new PIDController(1.0, 0.0, 0.0),
+        new PIDController(1.0, 0.0, 0.0),
+        new ProfiledPIDController(
+            1.0, 0.0, 0.0,
+            new TrapezoidProfile.Constraints(Math.PI, Math.PI)));
+```
+
+Inside `execute()` you build two poses from numbers you already have. `new Pose2d(x, y, rotation)` packs them into one object. `Rotation2d` is a heading. `Math.PI` radians is 180 degrees, which is "facing the tag" in our command.
+
+```java
+Pose2d whereWeAre = new Pose2d(metersInFront, side, new Rotation2d(heading));
+Pose2d whereWeWant = new Pose2d(GOAL_METERS, 0.0, new Rotation2d(Math.PI));
+
+ChassisSpeeds speeds = driveController.calculate(
+    whereWeAre, whereWeWant, 0.0, whereWeWant.getRotation());
+```
+
+`ChassisSpeeds` is forward speed, sideways speed, and turn speed. Those three numbers replace `forwardSpeed`, `strafeSpeed`, and `turnSpeed` in the `setControl(...)` call:
+
+```java
+drivetrain.setControl(
+    drive.withVelocityX(speeds.vxMetersPerSecond)
+        .withVelocityY(speeds.vyMetersPerSecond)
+        .withRotationalRate(speeds.omegaRadiansPerSecond));
+```
+
+This still drives in a straight line at the pose. It will not steer around another robot. The x and y in `whereWeAre` have to use the same directions as `whereWeWant`. If those directions disagree, the robot drives away again, the same way the missing minus sign did.
 
 ## Next step after that: PathPlanner
 
 [PathPlanner](https://pathplanner.dev/) is already set up on this robot for autonomous paths. WPILib also ships a map of the season's AprilTags, so tag 30 has a known spot on the field. Five feet in front of that spot is a pose. PathPlanner can build a path to that pose while the match is running and follow it with acceleration limits. If the camera loses the tag for a moment, the path can keep going from the position the robot remembers. That remembered position is [odometry](https://docs.wpilib.org/en/stable/docs/software/kinematics-and-odometry/intro-and-chassis-speeds.html).
 
 That only works if the remembered position is actually right. Our align command trusts the live camera every cycle. It does not update the swerve pose. A path planner will drive to the wrong place, confidently, if that pose is wrong. The setup work is feeding the Limelight pose into the drivetrain first.
+
+When that pose is trustworthy, the align command can become a PathPlanner command. [`AutoBuilder`](https://pathplanner.dev/) is already configured on our drivetrain. `pathfindToPose` builds a path to one pose and follows it. The button binding in `RobotContainer.java` would point at that command instead of `new AlignToTag(drivetrain)`.
+
+First find tag 30 on the season map and stand 5 feet in front of it. `transformBy` moves a pose by a fixed step. Five feet straight out from the tag, then a 180 degree turn so the robot faces the tag:
+
+```java
+AprilTagFieldLayout tags = AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField);
+Pose2d tagOnField = tags.getTagPose(30).orElseThrow().toPose2d();
+
+Transform2d fiveFeetInFront = new Transform2d(
+    new Translation2d(Units.feetToMeters(5.0), 0.0),
+    Rotation2d.k180deg);
+Pose2d goal = tagOnField.transformBy(fiveFeetInFront);
+```
+
+`kDefaultField` means "this season's field." The name of that constant can change. Check the [WPILib field page](https://docs.wpilib.org/en/stable/docs/software/vision-processing/apriltag/apriltag-intro.html) for the current season before you type it. `orElseThrow()` means "stop if tag 30 is missing from the map," instead of driving to an empty pose.
+
+Then build the command. The four numbers in `PathConstraints` are top speed (meters per second), how fast speed may change, top turn speed (radians per second), and how fast turn speed may change. `0.0` at the end means "be stopped when you arrive."
+
+```java
+Command driveToTag = AutoBuilder.pathfindToPose(
+    goal,
+    new PathConstraints(1.0, 1.0, Math.PI, Math.PI),
+    0.0);
+```
+
+In `configureBindings()` the bumper line would change from `new AlignToTag(drivetrain)` to `driveToTag`. Hold the bumper, the path runs. Let go, it cancels, the same way our command does today.
 
 For this lesson, stay with the command we wrote until the sign fix is tested on the robot. The WPILib controllers are the same math with less of it written by us. PathPlanner is the library version, after the robot knows where it is on the field.
 
@@ -101,3 +234,5 @@ For this lesson, stay with the command we wrote until the sign fix is tested on 
 - [HolonomicDriveController](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/trajectories/holonomic.html). WPILib's helper for driving a swerve robot to a pose.
 - [PathPlanner](https://pathplanner.dev/). The path library already installed on this robot.
 - [Odometry](https://docs.wpilib.org/en/stable/docs/software/kinematics-and-odometry/intro-and-chassis-speeds.html). The robot's running estimate of where it is on the field.
+- [`ChassisSpeeds`](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/math/kinematics/ChassisSpeeds.html). One object holding forward speed, sideways speed, and turn speed.
+- [`AprilTagFieldLayout`](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/apriltag/AprilTagFieldLayout.html). WPILib's map of where every AprilTag sits on the field.
