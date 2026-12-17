@@ -34,6 +34,7 @@ import frc.robot.commands.IndexEject;
 import frc.robot.commands.Intake;
 import frc.robot.commands.Launch;
 import frc.robot.commands.LaunchSequence;
+import frc.robot.commands.PIDControllerAlign;
 import frc.robot.commands.SpinUpMAX;
 import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.CommandSwerveDrivetrain;
@@ -49,7 +50,7 @@ public class RobotContainer {
             .withDeadband(MaxSpeed * 0.1).withRotationalDeadband(MaxAngularRate * 0.1) // Add a 10% deadband
             .withDriveRequestType(DriveRequestType.OpenLoopVoltage); // Use open-loop control for drive motors
     private final SwerveRequest.SwerveDriveBrake brake = new SwerveRequest.SwerveDriveBrake();    private final SwerveRequest.PointWheelsAt point = new SwerveRequest.PointWheelsAt();
-    private final KrakenFuelSubSystem fuelSubsystem = new KrakenFuelSubSystem();
+    // private final KrakenFuelSubSystem fuelSubsystem = new KrakenFuelSubSystem();
     private final Telemetry logger = new Telemetry(MaxSpeed);
 
     private final CommandXboxController driveController = new CommandXboxController(DRIVER_CONTROLLER_PORT);
@@ -113,7 +114,8 @@ public class RobotContainer {
         driveController.leftBumper().onTrue(drivetrain.runOnce(drivetrain::seedFieldCentric));
 
         // aligntotag stuff DO WHILETRUE
-        driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));
+        // driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));
+        driveController.rightBumper().whileTrue(new PIDControllerAlign(drivetrain));
 
         drivetrain.registerTelemetry(logger::telemeterize);
         // Operator Controls
@@ -128,7 +130,7 @@ public class RobotContainer {
         */
 
         // Resets The Robot Command After Done Runner
-        fuelSubsystem.setDefaultCommand(fuelSubsystem.run(() -> fuelSubsystem.stopAll()));
+        // fuelSubsystem.setDefaultCommand(fuelSubsystem.run(() -> fuelSubsystem.stopAll()));
 
     }
 

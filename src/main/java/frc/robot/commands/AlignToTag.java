@@ -20,7 +20,7 @@ public class AlignToTag extends Command{
     private static final String LIMELIGHT = "limelight-front";
     private static final int TAG_ID = 30;
 
-    private static final double GOAL_METERS = Units.feetToMeters(5.0);
+    private static final double GOAL_METERS = Units.feetToMeters(2.5);
 
     private static final double FORWARD_KP = 0.8;
     private static final double STRAFE_KP = 0.8;
@@ -80,14 +80,14 @@ public class AlignToTag extends Command{
         double sideError = side;
         double headingError = MathUtil.angleModulus(heading - Math.PI);
 
-        System.out.println("--------------");
-        System.out.println("Meters in front: " + metersInFront);
-        System.out.println("Meters off to side: " + side);
-        System.out.println("Meters in heading: " + Math.toDegrees(heading));
-        System.out.println("Meters in forwardError: " + forwardError);
-        System.out.println("Meters in sideError: " + sideError);
-        System.out.println("Meters in headingError: " + Math.toDegrees(headingError));
-        System.out.println("--------------");
+        // System.out.println("--------------");
+        // System.out.println("Meters in front: " + metersInFront);
+        // System.out.println("Meters off to side: " + side);
+        // System.out.println("Meters in heading: " + Math.toDegrees(heading));
+        // System.out.println("Meters in forwardError: " + forwardError);
+        // System.out.println("Meters in sideError: " + sideError);
+        // System.out.println("Meters in headingError: " + Math.toDegrees(headingError));
+        // System.out.println("--------------");
 
         aligned = Math.abs(forwardError) < DISTANCE_TOLERANCE_METERS
         && Math.abs(sideError) < SIDE_TOLERANCE_METERS
@@ -99,7 +99,7 @@ public class AlignToTag extends Command{
         double strafeSpeed = MathUtil.clamp(STRAFE_KP * sideError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
         double turnSpeed = MathUtil.clamp(-TURN_KP * headingError, -MAX_RADIANS_PER_SECOND, MAX_RADIANS_PER_SECOND);
 
-        System.out.println("Forward speed: " + forwardSpeed);
+        // System.out.println("Forward speed: " + forwardSpeed);
 
         drivetrain.setControl(
             drive.withVelocityX(forwardSpeed)
