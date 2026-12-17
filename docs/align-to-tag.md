@@ -28,7 +28,154 @@ Park the robot in front of tag 30:
 
 ## What we did
 
-We wrote the command ourselves so we could see the math. The Limelight measures where the robot is compared with the tag. About 50 times a second the command asks three questions:
+We wrote one new class, `AlignToTag`, and we hooked it up in `RobotContainer`. A class is a Java file that describes an object. `AlignToTag` [extends](https://docs.wpilib.org/en/stable/docs/software/commandbased/what-is-command-based.html) `Command`, which means it is a command. WPILib already knows how to run a command. We filled in the methods it calls.
+
+### The command class
+
+Open [AlignToTag.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/commands/AlignToTag.java). The top of the class holds the numbers we tune, the drivetrain, and the constructor. A constructor is the method that runs when someone writes `new AlignToTag(...)`.
+
+`addRequirements(drivetrain)` tells WPILib "this command needs the drivetrain." The joystick command also needs the drivetrain. Only one of them can have it at a time, so the joystick pauses while we are aligning.
+
+```java
+public class AlignToTag extends Command {
+    private static final String LIMELIGHT = "limelight-front";
+    private static final int TAG_ID = 30;
+    private static final double GOAL_METERS = Units.feetToMeters(5.0);
+
+    private final CommandSwerveDrivetrain drivetrain;
+    private final SwerveRequest.RobotCentric drive =
+        new SwerveRequest.RobotCentric()
+            .withDriveRequestType(DriveRequestType.OpenLoopVoltage);
+    private boolean aligned = false;
+
+    public AlignToTag(CommandSwerveDrivetrain drivetrain) {
+        addRequirements(drivetrain);
+        this.drivetrain = drivetrain;
+    }
+}
+```
+
+`GOAL_METERS` is 5 feet, converted to meters. `aligned` starts false. We set it to true later, only when all three errors are small. `drive` is the speed request we send to the swerve wheels. It is robot-centric: forward, left, and turn are measured from the robot, not from the field.
+
+### Methods a command has to fill in
+
+`Command` has four methods we override. `@Override` means "replace the empty version that came with the parent class." WPILib calls them. We do not call them ourselves.
+
+| Method | When WPILib calls it | What ours does |
+|---|---|---|
+| `initialize()` | Once, when the command starts | Ask the camera to prefer tag 30. Set `aligned` back to false. |
+| `execute()` | About 50 times a second, until the command stops | Read the tag, compute three errors, drive. |
+| `isFinished()` | After every `execute()` | Return `aligned`. `true` ends the command. |
+| `end(boolean interrupted)` | Once, when the command stops | Set the wheel speeds to 0. |
+
+`interrupted` is true when the command was canceled, for example when the driver lets go of the bumper. It is false when `isFinished()` returned true. Either way, we stop the wheels.
+
+`initialize()` from the file:
+
+```java
+@Override
+public void initialize() {
+    LimelightHelpers.setPriorityTagID(LIMELIGHT, TAG_ID);
+    aligned = false;
+}
+```
+
+`isFinished()` from the file. This is the whole method. It does not drive. It only answers yes or no.
+
+```java
+@Override
+public boolean isFinished() {
+    return aligned;
+}
+```
+
+`end()` calls our own helper, `stop()`. `stop()` is not one of the four WPILib methods. We wrote it so both `end()` and `execute()` can zero the wheels without copying that code.
+
+```java
+private void stop() {
+    drivetrain.setControl(drive
+        .withVelocityX(0)
+        .withVelocityY(0)
+        .withRotationalRate(0));
+}
+
+@Override
+public void end(boolean interrupted) {
+    stop();
+}
+```
+
+`execute()` is the long one. Read it in three pieces. First, if the camera does not see tag 30, stop and leave the method. `return` means "do nothing else this cycle."
+
+```java
+@Override
+public void execute() {
+    if (!LimelightHelpers.getTV(LIMELIGHT)
+        || (int) LimelightHelpers.getFiducialID(LIMELIGHT) != TAG_ID) {
+        aligned = false;
+        stop();
+        return;
+    }
+```
+
+Second, turn the camera pose into three errors. The minus on `pose.getZ()` is the sign fix from the test day. The file also prints these numbers with `System.out.println` so we can watch them while we drive. A print inside `execute()` repeats about 50 times a second. That is expected. It is not a one-time message.
+
+```java
+    Pose3d pose = LimelightHelpers.getBotPose3d_TargetSpace(LIMELIGHT);
+
+    double metersInFront = -pose.getZ();
+    double side = pose.getX();
+    double heading = Math.PI - pose.getRotation().getY();
+
+    double forwardError = metersInFront - GOAL_METERS;
+    double sideError = side;
+    double headingError = MathUtil.angleModulus(heading - Math.PI);
+
+    aligned = Math.abs(forwardError) < DISTANCE_TOLERANCE_METERS
+        && Math.abs(sideError) < SIDE_TOLERANCE_METERS
+        && Math.abs(headingError) < HEADING_TOLERANCE_RADIANS;
+```
+
+Third, turn the errors into speeds and send them to the drivetrain. `&&` means "and." All three `aligned` checks have to be true together.
+
+```java
+    double forwardSpeed = MathUtil.clamp(
+        FORWARD_KP * forwardError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+    double strafeSpeed = MathUtil.clamp(
+        STRAFE_KP * sideError, -MAX_METERS_PER_SECOND, MAX_METERS_PER_SECOND);
+    double turnSpeed = MathUtil.clamp(
+        -TURN_KP * headingError, -MAX_RADIANS_PER_SECOND, MAX_RADIANS_PER_SECOND);
+
+    drivetrain.setControl(
+        drive.withVelocityX(forwardSpeed)
+            .withVelocityY(strafeSpeed)
+            .withRotationalRate(turnSpeed));
+}
+```
+
+### RobotContainer starts the command
+
+Nothing runs `AlignToTag` until [RobotContainer.java](https://github.com/shsrobotics9646/2026worlds/blob/limelight-madan-poc/src/main/java/frc/robot/RobotContainer.java) says so. `RobotContainer` is the class that connects buttons to commands. Inside `configureBindings()`:
+
+```java
+driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));
+```
+
+Read that line from left to right.
+
+- `driveController` is the driver's Xbox controller.
+- `rightBumper()` is the right bumper button.
+- `whileTrue` starts the command when the bumper is pressed and cancels it when the bumper is released. Canceling still calls `end()`, so the wheels stop. We tried `onTrue` first. `onTrue` starts the command and then leaves it running until `isFinished()` is true. During the first tests `aligned` stayed false, so the command never ended. `whileTrue` fixed that.
+- `new AlignToTag(drivetrain)` builds the command and hands it our drivetrain. That calls the constructor above.
+
+The same file creates the camera. The string has to match the Limelight name in `AlignToTag`:
+
+```java
+private final VisionSubsystem visionSubsystem =
+    new VisionSubsystem(drivetrain, "limelight-front");
+```
+
+The Limelight measures where the robot is compared with the tag. About 50 times a second, `execute()` asks three questions:
 
 1. How far in front of the tag are we? We want 5 feet.
 2. Are we left or right of the tag? We want the middle.
