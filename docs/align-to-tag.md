@@ -1,57 +1,66 @@
 # Align to tag 30
 
-Hold the right bumper. `AlignToTag` drives the robot until it is about 5 feet in front of AprilTag 30, centered on it, and facing it. Let go of the bumper and the command stops. The code is `src/main/java/frc/robot/commands/AlignToTag.java` on `limelight-madan-poc`. The camera is `limelight-front`.
+Hold the right bumper. The robot drives until it is about 5 feet in front of AprilTag 30, lined up with the tag, and facing it. Let go of the bumper and it stops.
 
-The Limelight pose is measured from the tag. Each robot cycle (about 50 times a second) the command computes three errors and turns each one into a speed:
+The code is `AlignToTag.java`. The camera is `limelight-front`. This note is for branch `limelight-madan-poc`.
+
+## What the command is doing
+
+The Limelight tells us where the robot is compared with the tag. About 50 times a second the command asks three questions:
+
+1. How far in front of the tag are we? We want 5 feet (1.52 meters).
+2. Are we left or right of the tag? We want the middle.
+3. Are we turned toward the tag? We want to be facing it (180 degrees in the tag's frame).
+
+**Error** is the answer to each question: where we are, minus where we want to be.
+
+- Too far: error is positive, so we drive forward.
+- Too close: error is negative, so we back up.
+- Off to the right: we slide left.
+- Zero error means we are on the goal.
+
+**K** (the numbers called `KP` in the code) turns that error into a speed:
 
 ```text
-forwardError = metersInFront - 1.524 m
-sideError    = side - 0
-headingError = heading - 180°
-
 speed = K * error
 ```
 
-`1.524` m is 5 feet (`Units.feetToMeters(5.0)`). Positive forward error means we are too far, so we drive forward. Positive side error means we are to the right of the tag, so we strafe left. This is the P in PID: speed is proportional to the error. There is no I term and no D term. K is the gain. It converts meters of mistake into meters per second, and it sets how hard we chase. Speeds are clamped so a huge error cannot exceed 0.5 m/s or 0.8 rad/s.
+A bigger K chases harder. A smaller K creeps. We also cap the speed at 0.5 meters per second so a big error cannot send the robot flying.
 
-The command finishes only when all three errors are inside the tolerances at the same time. If the camera loses tag 30, speeds go to zero but the command keeps running until you release the bumper.
+Example: we are 3.0 meters out. Error is `3.0 - 1.52 = 1.48` meters. `0.8 * 1.48` is about 1.2 m/s, and the cap cuts that to 0.5 m/s forward.
 
-## Settings
+The command is done only when all three errors are small at the same time. Those "close enough" numbers are the tolerances: about 3 inches for distance, 2 inches for left/right, and 3 degrees for heading.
 
-| Name | Value | Meaning |
-|---|---|---|
-| Goal | 1.524 m | 5 feet out from the tag |
-| `FORWARD_KP` | 0.8 | m/s of correction per meter of distance error |
-| `STRAFE_KP` | 0.8 | m/s of correction per meter off center |
-| `TURN_KP` | 1.2 | rad/s of correction per radian of heading error |
-| Max drive | 0.5 m/s | Speed cap for forward and strafe |
-| Max turn | 0.8 rad/s | Turn cap |
-| Distance tolerance | 0.08 m | About 3 inches. Close enough to finish |
-| Side tolerance | 0.05 m | About 2 inches |
-| Heading tolerance | 3 degrees | Close enough to be square |
+## This is the P in PID
 
-Example: 3.0 m in front gives `3.0 - 1.524 = +1.476` m of error. `0.8 * 1.476 = 1.18` m/s, which the cap cuts to 0.5 m/s forward. At 1.05 m the error is `-0.474` m, so the robot backs up at about 0.38 m/s.
+A [PID controller](https://en.wikipedia.org/wiki/PID_controller) is a common way to drive a motor or a robot toward a goal. It adds three corrections:
+
+- **P** is proportional. Speed depends on how far off you are right now. `speed = K * error`. This is the only part we use.
+- **I** is integral. It adds up the error over time, so a small leftover error eventually gets fixed.
+- **D** is derivative. It looks at how fast the error is changing and slows you down as you reach the goal. That part is what reduces wobble.
+
+Our command is a P controller. It is simple, and it can wiggle, because it still has speed when the error hits zero and then overshoots.
 
 ## The minus sign
 
-Limelight target-space Z points out of the tag. On our robot, `pose.getZ()` is **negative** while we are in front of the tag. The first version used that raw value as the distance:
+The Limelight number for "out from the tag" (`pose.getZ()`) came back **negative** while we were standing in front of the tag. We saw about `-1.05` when we were only a few feet away.
 
-```java
-double metersInFront = pose.getZ(); // was about -1.05 while we were in front
-```
+The first version treated that negative number as the distance. The goal is `+1.52`. The error was about `-1.05 - 1.52 = -2.6`, so the robot drove backward at full speed. Backing up made the reading more negative (`-1.05`, then `-3.65`), so it kept going. It never decided it was done. It stopped when the camera lost the tag or someone let go of the bumper, about 5 meters away on a tape measure.
 
-The goal is `+1.524`. Error was then `-1.05 - 1.524 = -2.57`, so we commanded full reverse. Backing up made Z more negative (`-1.05` toward `-3.65`), so the error got worse and we kept backing up. `aligned` never became true, because that only happens within 8 cm of `+1.524`. The robot stopped when the tag left the camera or the bumper was released, about 5 m away on a tape measure. The last print of `-3.65` was not a 5-foot goal being treated as 5 meters. The goal in code was already 1.524 m. We were driving away from a target on the other side of zero.
+The goal was never 5 meters. The sign was backward, so the robot drove away from 5 feet instead of toward it.
 
-The fix on this branch is:
+The fix already on this branch flips the sign:
 
 ```java
 double metersInFront = -pose.getZ();
 ```
 
-`-1.05` becomes `+1.05` m (about 3.4 ft). The robot then backs up only as far as 5 feet.
+Now `-1.05` counts as `+1.05` meters (about 3.4 feet). From there the robot only backs up to 5 feet.
 
-## Wiggle, not fixed yet
+## Wiggle, not in the code yet
 
-Once we reached the center line, strafe kept correcting by `0.8 * sideError`, including when we were an inch off. A P-only loop still has speed as the error crosses zero, so it overshoots and comes back. That is the wiggle. Widening the finish tolerance does not remove it. It only lets the command end while we are still farther off center.
+Near the center, the robot still slid left and right. The strafe speed was `0.8 * sideError` even when we were an inch off center, so it overshot and came back.
 
-The next change, not in the code yet: if the side error is inside 4 inches (0.102 m), set strafe speed to 0 and keep driving the other two axes. The side tolerance used to finish has to be at least 4 inches too. If we stop strafing at 4 inches but still require 2 inches to finish, `aligned` never becomes true. After a test with the distance sign fixed, lower `STRAFE_KP` toward `0.4` if it still hunts.
+Making the "close enough" band wider does not stop that wiggle. It only lets the command quit while we are still off center.
+
+Next try, after the sign fix is tested: if we are already within 4 inches of center, set the strafe speed to 0 and keep fixing distance and heading. The finish check for left/right has to be at least 4 inches too. If we stop sliding at 4 inches but still require 2 inches to finish, the command will never end. If it still hunts after that, lower `STRAFE_KP` from `0.8` to about `0.4`.
