@@ -72,7 +72,7 @@ public class AlignToTag extends Command{
 
         Pose3d pose = LimelightHelpers.getBotPose3d_TargetSpace(LIMELIGHT);
 
-        double metersInFront = pose.getZ();
+        double metersInFront = -pose.getZ();
         double side = pose.getX();
         double heading = Math.PI - pose.getRotation().getY();
 
