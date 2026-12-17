@@ -1,4 +1,4 @@
-# Who's driving? A FIRST robotics lesson with AprilTag 30
+# Robotics Coding Practice
 
 <details>
 <summary>New to Java? Open this 30-second guide. Otherwise, skip to the challenge.</summary>
@@ -21,7 +21,7 @@ We wrote a command called `AlignToTag`. In our first test, the robot backed away
 
 **Start with a prediction.** Imagine you're holding the bumper and the camera stops seeing the tag. The wheels stop. If you move the joystick now, who controls the robot? Keep your answer in mind as we follow one button press.
 
-You can do this lesson with the code open and the robot turned off. Read sections 1–5 together, try the [class exercise](#6-be-the-scheduler), then pick a [next experiment](#7-what-could-we-try-next). The code excerpts come from branch `limelight-madan-poc`. The experiments are proposals.
+Start practice with the code open and the robot turned off. Read sections 1–5 together, then [run the scheduler as a team](#6-be-the-scheduler). Pick [an experiment to try next](#7-what-could-we-try-next). The code excerpts come from branch `limelight-madan-poc`. The experiments are proposals.
 
 ## 1. Meet the parts of a FIRST robot
 
