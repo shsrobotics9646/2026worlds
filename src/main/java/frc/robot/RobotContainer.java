@@ -19,6 +19,7 @@ import static frc.robot.Constants.FuelConstants.LAUNCHING_LAUNCHER_PERCENT;
 import static frc.robot.Constants.OperatorConstants.*;
 
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -115,7 +116,7 @@ public class RobotContainer {
 
         // aligntotag stuff DO WHILETRUE
         // driveController.rightBumper().whileTrue(new AlignToTag(drivetrain));
-        driveController.rightBumper().whileTrue(new PIDControllerAlign(drivetrain));
+        driveController.rightBumper().whileTrue(new PIDControllerAlign(drivetrain, 30, Units.feetToMeters(5)));
 
         drivetrain.registerTelemetry(logger::telemeterize);
         // Operator Controls

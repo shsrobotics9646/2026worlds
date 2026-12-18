@@ -14,8 +14,8 @@ import frc.robot.subsystems.CommandSwerveDrivetrain;
 
 public class PIDControllerAlign extends Command {
     private static final String LIMELIGHT = "limelight-front";
-    private static final int TAG_ID = 30;
-    private static final double GOAL_METERS = Units.feetToMeters(5);
+    private final int TAG_ID;
+    private final double GOAL_METERS;
 
     private static final double MAX_SPEED_MPS = 1.5;
     private static final double MAX_TURN_RAD_PER_SEC = 1.5;
@@ -24,19 +24,21 @@ public class PIDControllerAlign extends Command {
     private final SwerveRequest.RobotCentric drive =
         new SwerveRequest.RobotCentric().withDriveRequestType(DriveRequestType.OpenLoopVoltage);
 
-    private final PIDController forwardPid = new PIDController(1, 0.01, 0.01);
-    private final PIDController strafePid = new PIDController(1, 0.01, 0.01);
-    private final PIDController turnPid = new PIDController(1, 0.01, 0.01);
+    private final PIDController forwardPid = new PIDController(1.5, 0, 0);
+    private final PIDController strafePid = new PIDController(1.5, 0, 0);
+    private final PIDController turnPid = new PIDController(3, 0, 0);
 
     private final Timer settleTimer = new Timer();
 
-    public PIDControllerAlign(CommandSwerveDrivetrain drivetrain) {
+    public PIDControllerAlign(CommandSwerveDrivetrain drivetrain, int TAG_ID, double GOAL_METERS) {
         this.drivetrain = drivetrain;
+        this.TAG_ID = TAG_ID;
+        this.GOAL_METERS = GOAL_METERS;
         addRequirements(drivetrain);
 
         forwardPid.setTolerance(0.02);
         strafePid.setTolerance(0.02);
-        turnPid.setTolerance(Math.toRadians(3));
+        turnPid.setTolerance(Math.toRadians(1));
         turnPid.enableContinuousInput(-Math.PI, Math.PI);
     }
 
@@ -63,35 +65,20 @@ public class PIDControllerAlign extends Command {
         double side = pose.getX();
         double yaw = pose.getRotation().getY();
 
-        double forwardSpeed = 0;
-        double strafeSpeed;
-        double turnSpeed;
-        if (forwardPid.atSetpoint()){
-            forwardSpeed = 0;
-        } else {
-            forwardSpeed = MathUtil.clamp(
-            -forwardPid.calculate(metersInFront, GOAL_METERS), -MAX_SPEED_MPS, MAX_SPEED_MPS);   
-        }
+        double rawFwd = -forwardPid.calculate(metersInFront, GOAL_METERS);
+        double forwardSpeed = forwardPid.atSetpoint() ? 0 : MathUtil.clamp(rawFwd, -MAX_SPEED_MPS, MAX_SPEED_MPS);
 
-        if (strafePid.atSetpoint()){
-            strafeSpeed = 0;
-        } else {
-            strafeSpeed = MathUtil.clamp(
-                -strafePid.calculate(side, 0.0), -MAX_SPEED_MPS, MAX_SPEED_MPS);    
-        }
+        double rawStrafe = -strafePid.calculate(side, 0.0);
+        double strafeSpeed = strafePid.atSetpoint() ? 0 : MathUtil.clamp(rawStrafe, -MAX_SPEED_MPS, MAX_SPEED_MPS);
 
-        if (turnPid.atSetpoint()){
-            turnSpeed = 0;
-        } else {
-            turnSpeed = MathUtil.clamp(
-            -turnPid.calculate(yaw, 0.0), -MAX_TURN_RAD_PER_SEC, MAX_TURN_RAD_PER_SEC);   
-        }
+        double rawTurn = -turnPid.calculate(yaw, 0.0);
+        double turnSpeed = turnPid.atSetpoint() ? 0 : MathUtil.clamp(rawTurn, -MAX_TURN_RAD_PER_SEC, MAX_TURN_RAD_PER_SEC);
 
         if (!(forwardPid.atSetpoint() && strafePid.atSetpoint() && turnPid.atSetpoint())) {
             settleTimer.restart();
         }
         
-        System.out.println("-------------");
+        // System.out.println("-------------");
         // System.out.println("tv=" + LimelightHelpers.getTV(LIMELIGHT)
         //     + " id=" + (int) LimelightHelpers.getFiducialID(LIMELIGHT)
         //     + " z=" + String.format("%.2f", metersInFront)
@@ -100,8 +87,8 @@ public class PIDControllerAlign extends Command {
         //     + " str=" + String.format("%.2f", strafeSpeed)
         //     + " trn=" + String.format("%.2f", turnSpeed)
         // );
-        System.out.println("metersinfront=" + String.format("%.2f", metersInFront));
-        System.out.println("-------------");
+        // System.out.println("metersinfront=" + String.format("%.2f", metersInFront));
+        // System.out.println("-------------");
 
         drivetrain.setControl(
             drive.withVelocityX(forwardSpeed)
